@@ -95,38 +95,16 @@
 
   <div class="card details">
     <h2>About this project</h2>
-    <p>ProofRAG is a question-answering system that answers <b>only</b> from a fixed set of documents (the Notion Help Center). It shows the source of every answer and runs a self-verification step before replying. If the answer is not in the documents, it refuses or escalates to a human instead of guessing.</p>
+    <p>ProofRAG answers questions <b>only</b> from the Notion Help Center documents. Every answer carries its sources and is verified against them before it is shown. If the answer is not in the documents, it refuses instead of guessing.</p>
 
-    <h3>Measured results (104 test questions)</h3>
+    <h3>Results - 104 test questions</h3>
     <ul>
-      <li>75 fully correct, 3 partly correct</li>
-      <li>0 fabricated answers</li>
-      <li>15 out of 15 unanswerable questions safely refused</li>
-      <li>Average answer time about 8 seconds; the verification path takes longer on purpose</li>
+      <li>75 fully correct · 0 fabricated answers</li>
+      <li>15/15 unanswerable questions safely refused</li>
     </ul>
 
-    <h3>How it works</h3>
-    <ul>
-      <li>Documents are split into chunks and stored as vectors in PostgreSQL (pgvector)</li>
-      <li>A LangGraph pipeline retrieves, answers, then verifies the answer against the sources</li>
-      <li>Conversation memory is stored in the database, so follow-up questions work</li>
-      <li>Every request is written to an audit log with its status and latency</li>
-    </ul>
-
-    <h3>Tech stack</h3>
-    <ul>
-      <li>Python, LangGraph, FastAPI, Groq (gpt-oss-120b)</li>
-      <li>PostgreSQL + pgvector on AWS RDS</li>
-      <li>Docker on AWS EC2, HTTPS via Caddy</li>
-      <li>GitHub Actions CI on every push</li>
-    </ul>
-
-    <h3>Example questions to try</h3>
-    <ul>
-      <li>How do I share a page with a guest?</li>
-      <li>How do I export a page as a PDF?</li>
-      <li>What is the recipe for biryani? (outside the documents - it will refuse)</li>
-    </ul>
+    <h3>Built with</h3>
+    <p>Python · LangGraph · FastAPI · PostgreSQL + pgvector · Docker · AWS EC2 + RDS · GitHub Actions CI</p>
 
     <p><a href="https://github.com/sahilsaeidkhan/ProofRAG">Code and full evaluation on GitHub</a> · <a href="https://proofrag.duckdns.org/docs">API docs</a></p>
   </div>
