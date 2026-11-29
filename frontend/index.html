@@ -74,6 +74,18 @@
   .details ul { margin: 6px 0; padding-left: 20px; }
   .details a { color: #0b5fff; text-decoration: none; }
   .details a:hover { text-decoration: underline; }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 4px; }
+  .node {
+    background: #f2f6ff; border: 1.5px solid #b9cdf5; border-radius: 10px;
+    padding: 7px 10px; font-size: 13px; font-weight: 600; color: #173a75;
+    text-align: center; line-height: 1.35;
+  }
+  .node small { display: block; font-weight: 400; color: #5a6b8a; font-size: 11.5px; }
+  .node.db { background: #eefaf0; border-color: #a9d8b2; color: #1e5b2a; }
+  .node.db small { color: #4d7a58; }
+  .node.warn { background: #fff7e8; border-color: #ecc887; color: #7a5200; }
+  .node.warn small { color: #96762e; }
+  .arrow { color: #0b5fff; font-weight: 800; font-size: 15px; }
   footer { color: #888; font-size: 13px; text-align: center; margin-top: 28px; line-height: 1.6; }
 </style>
 </head>
@@ -96,6 +108,27 @@
   <div class="card details">
     <h2>About this project</h2>
     <p>ProofRAG answers questions <b>only</b> from the Notion Help Center documents. Every answer carries its sources and is verified against them before it is shown. If the answer is not in the documents, it refuses instead of guessing.</p>
+
+    <h3>How it works</h3>
+    <div class="flow">
+      <span class="node">You<small>ask a question</small></span>
+      <span class="arrow">&#8594;</span>
+      <span class="node">This page<small>Vercel</small></span>
+      <span class="arrow">&#8594;</span>
+      <span class="node">API<small>FastAPI - EC2 - Docker</small></span>
+      <span class="arrow">&#8594;</span>
+      <span class="node">Search<small>finds matching text</small></span>
+      <span class="arrow">&#8594;</span>
+      <span class="node">Answer<small>written from the text</small></span>
+      <span class="arrow">&#8594;</span>
+      <span class="node">Verify<small>checked vs sources</small></span>
+      <span class="arrow">&#8594;</span>
+      <span class="node">Reply<small>with sources shown</small></span>
+    </div>
+    <div class="flow">
+      <span class="node db">Database<small>RDS PostgreSQL - vectors, chat memory, audit log</small></span>
+      <span class="node warn">If verify fails<small>one strict retry, else a human reviews it</small></span>
+    </div>
 
     <h3>Results - 104 test questions</h3>
     <ul>
