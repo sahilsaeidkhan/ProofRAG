@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ProofRAG - Ask the docs</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    background: #f6f7f9;
+    color: #1c1e21;
+    margin: 0;
+    padding: 24px 16px 48px;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 28px; margin: 8px 0 4px; }
+  .tagline { color: #555; margin: 0 0 20px; line-height: 1.5; }
+  .card {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  label { font-weight: 600; display: block; margin-bottom: 8px; }
+  textarea {
+    width: 100%;
+    font-size: 16px;
+    padding: 10px;
+    border: 1px solid #bbb;
+    border-radius: 8px;
+    resize: vertical;
+    min-height: 64px;
+  }
+  button {
+    margin-top: 12px;
+    background: #0b5fff;
+    color: #fff;
+    border: none;
+    font-size: 16px;
+    padding: 10px 22px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  button:disabled { background: #9db9e8; cursor: wait; }
+  .hint { color: #777; font-size: 13px; margin-top: 10px; }
+  .examples { font-size: 14px; color: #555; }
+  .examples a { color: #0b5fff; cursor: pointer; text-decoration: none; }
+  .examples a:hover { text-decoration: underline; }
+  .q { font-weight: 600; margin: 0 0 6px; }
+  .status {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 20px;
+    margin-bottom: 8px;
+    background: #e7f4e4;
+    color: #1e6b1e;
+  }
+  .status.warn { background: #fdf0d5; color: #8a5a00; }
+  .answer { white-space: pre-wrap; line-height: 1.55; margin: 0; }
+  .sources { margin: 12px 0 0; padding-left: 18px; color: #444; font-size: 14px; }
+  .sources-title { font-size: 13px; font-weight: 700; color: #666; margin-top: 12px; }
+  .error { color: #b00020; }
+  footer { color: #888; font-size: 13px; text-align: center; margin-top: 28px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ProofRAG</h1>
+  <p class="tagline">Ask a question about the Notion Help Center documents.
+  This system answers <b>only</b> from those documents, shows its sources,
+  and checks its own answer before showing it. If the answer is not in the
+  documents, it says so instead of making something up.</p>
+
+  <div class="card">
+    <label for="question">Your question</label>
+    <textarea id="question" placeholder="e.g. How do I share a page with a guest?"></textarea>
+    <button id="askBtn" onclick="ask()">Ask</button>
+    <p class="hint">An answer usually takes 10 to 40 seconds, because the system verifies it first. Follow-up questions work too - it remembers this conversation.</p>
+    <p class="examples">Try:
+      <a onclick="fill('How do I share a page with a guest?')">sharing a page with a guest</a> ·
+      <a onclick="fill('How do I export a page as a PDF?')">exporting a page as PDF</a> ·
+      <a onclick="fill('What is the recipe for biryani?')">something outside the docs</a>
+    </p>
+  </div>
+
+  <div id="results"></div>
+
+  <footer>Built by Sahil Saeid · LangGraph + FastAPI + PostgreSQL (pgvector) on AWS ·
+  <a href="https://github.com/sahilsaeidkhan/ProofRAG">Code and full results on GitHub</a></footer>
+</div>
+
+<script>
+  var API = "https://proofrag.duckdns.org/ask";
+  var threadId = "web-" + Math.random().toString(36).slice(2, 10);
+  var busy = false;
+
+  function fill(text) {
+    document.getElementById("question").value = text;
+  }
+
+  function statusLabel(status) {
+    if (status === "answered") return ["Answered", ""];
+    if (status === "refused_by_model" || status === "refused_no_results")
+      return ["Not in the documents", "warn"];
+    return ["Sent for human review", "warn"];
+  }
+
+  function ask() {
+    if (busy) return;
+    var input = document.getElementById("question");
+    var question = input.value.trim();
+    if (!question) return;
+    busy = true;
+    var btn = document.getElementById("askBtn");
+    btn.disabled = true;
+    btn.textContent = "Thinking...";
+
+    var card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = '<p class="q"></p><p class="answer">Looking through the documents and verifying the answer...</p>';
+    card.querySelector(".q").textContent = question;
+    var results = document.getElementById("results");
+    results.insertBefore(card, results.firstChild);
+    input.value = "";
+
+    fetch(API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: question, thread_id: threadId })
+    })
+    .then(function (res) { return res.json(); })
+    .then(function (data) {
+      var pair = statusLabel(data.status);
+      var html = '<p class="q"></p><span class="status ' + pair[1] + '">' + pair[0] + '</span><p class="answer"></p>';
+      card.innerHTML = html;
+      card.querySelector(".q").textContent = question;
+      card.querySelector(".answer").textContent = data.answer || "";
+      if (data.sources && data.sources.length) {
+        var title = document.createElement("div");
+        title.className = "sources-title";
+        title.textContent = "Sources";
+        card.appendChild(title);
+        var ul = document.createElement("ul");
+        ul.className = "sources";
+        data.sources.forEach(function (s) {
+          var li = document.createElement("li");
+          li.textContent = s;
+          ul.appendChild(li);
+        });
+        card.appendChild(ul);
+      }
+    })
+    .catch(function () {
+      card.innerHTML = '<p class="q"></p><p class="answer error">Something went wrong while asking. Please try again in a moment.</p>';
+      card.querySelector(".q").textContent = question;
+    })
+    .finally(function () {
+      busy = false;
+      btn.disabled = false;
+      btn.textContent = "Ask";
+    });
+  }
+
+  document.getElementById("question").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); }
+  });
+</script>
+</body>
+</html>
