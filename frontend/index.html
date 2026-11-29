@@ -3,95 +3,165 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ProofRAG - Ask the docs</title>
+<title>ProofRAG - Ask the docs, get proof</title>
+<meta name="description" content="ProofRAG answers questions only from the Notion Help Center documents, shows its sources, and verifies every answer before showing it.">
 <style>
   * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
   body {
-    font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-    background: #f6f7f9;
-    color: #1c1e21;
-    margin: 0;
-    padding: 24px 16px 48px;
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: #eef1f6;
+    color: #17202b;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
   }
-  .wrap { max-width: 720px; margin: 0 auto; }
-  h1 { font-size: 28px; margin: 8px 0 4px; }
-  .tagline { color: #555; margin: 0 0 20px; line-height: 1.5; }
-  .card {
-    background: #fff;
-    border: 1px solid #ddd;
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 16px;
-  }
-  label { font-weight: 600; display: block; margin-bottom: 8px; }
-  textarea {
-    width: 100%;
-    font-size: 16px;
-    padding: 10px;
-    border: 1px solid #bbb;
-    border-radius: 8px;
-    resize: vertical;
-    min-height: 64px;
-  }
-  button {
-    margin-top: 12px;
-    background: #0b5fff;
+
+  /* ---------- Hero ---------- */
+  .hero {
+    background: linear-gradient(135deg, #1e2a5a 0%, #3b2f7a 55%, #5b2a86 100%);
     color: #fff;
-    border: none;
-    font-size: 16px;
-    padding: 10px 22px;
-    border-radius: 8px;
-    cursor: pointer;
+    padding: 44px 20px 30px;
+    text-align: center;
   }
-  button:disabled { background: #9db9e8; cursor: wait; }
-  .hint { color: #777; font-size: 13px; margin-top: 10px; }
-  .examples { font-size: 14px; color: #555; }
-  .examples a { color: #0b5fff; cursor: pointer; text-decoration: none; }
-  .examples a:hover { text-decoration: underline; }
-  .q { font-weight: 600; margin: 0 0 6px; }
+  .hero h1 { font-size: 40px; margin: 0 0 6px; letter-spacing: -0.5px; }
+  .hero h1 .rag { color: #a5b4fc; }
+  .hero .pitch { font-size: 17px; line-height: 1.55; max-width: 640px; margin: 0 auto; color: #e3e6f5; }
+  .hero .pitch b { color: #fff; }
+  .chips { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .chip {
+    font-size: 12.5px; font-weight: 600;
+    background: rgba(255,255,255,0.14);
+    border: 1px solid rgba(255,255,255,0.28);
+    padding: 4px 12px; border-radius: 999px; color: #eef0ff;
+  }
+  .stats {
+    margin: 22px auto 2px; max-width: 640px;
+    display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+  }
+  .stat {
+    background: rgba(255,255,255,0.10);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 12px; padding: 10px 16px; min-width: 128px;
+  }
+  .stat .num { font-size: 20px; font-weight: 800; }
+  .stat .lbl { font-size: 12px; color: #c9cdf0; margin-top: 2px; }
+
+  /* ---------- Main card ---------- */
+  .wrap { width: 100%; max-width: 760px; margin: -6px auto 0; padding: 20px 16px 40px; flex: 1; }
+  .panel {
+    background: #fff; border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(23, 32, 43, 0.10);
+    padding: 20px;
+  }
+  .examples-title { font-size: 13px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.6px; margin: 0 0 10px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  .ex {
+    font-size: 13.5px; cursor: pointer;
+    background: #eef2ff; color: #3730a3;
+    border: 1px solid #c7d2fe; border-radius: 999px; padding: 6px 12px;
+  }
+  .ex:hover { background: #e0e7ff; }
+  label { font-weight: 700; display: block; margin-bottom: 8px; font-size: 15px; }
+  textarea {
+    width: 100%; font-size: 16px; line-height: 1.45;
+    padding: 12px; border: 1.5px solid #c9ced6; border-radius: 10px;
+    resize: vertical; min-height: 68px; font-family: inherit;
+  }
+  textarea:focus { outline: none; border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79,70,229,0.15); }
+  .row { display: flex; align-items: center; gap: 14px; margin-top: 12px; flex-wrap: wrap; }
+  button {
+    background: #4f46e5; color: #fff; border: none;
+    font-size: 16px; font-weight: 700;
+    padding: 11px 28px; border-radius: 10px; cursor: pointer;
+  }
+  button:hover { background: #4338ca; }
+  button:disabled { background: #a5b4fc; cursor: wait; }
+  .hint { color: #6b7280; font-size: 13px; line-height: 1.5; }
+
+  /* ---------- Conversation ---------- */
+  #results { margin-top: 22px; display: flex; flex-direction: column; gap: 14px; }
+  .msg-user {
+    align-self: flex-end; max-width: 85%;
+    background: #4f46e5; color: #fff;
+    padding: 10px 14px; border-radius: 14px 14px 4px 14px;
+    font-size: 15px; line-height: 1.45; white-space: pre-wrap;
+  }
+  .msg-bot {
+    align-self: flex-start; max-width: 92%;
+    background: #f8fafc; border: 1px solid #e2e8f0;
+    padding: 14px 16px; border-radius: 14px 14px 14px 4px;
+  }
   .status {
-    display: inline-block;
-    font-size: 12px;
-    font-weight: 700;
-    padding: 2px 8px;
-    border-radius: 20px;
-    margin-bottom: 8px;
-    background: #e7f4e4;
-    color: #1e6b1e;
+    display: inline-block; font-size: 11.5px; font-weight: 800;
+    padding: 3px 10px; border-radius: 999px; margin-bottom: 8px;
+    background: #dcfce7; color: #166534; text-transform: uppercase; letter-spacing: 0.4px;
   }
-  .status.warn { background: #fdf0d5; color: #8a5a00; }
-  .answer { white-space: pre-wrap; line-height: 1.55; margin: 0; }
-  .sources { margin: 12px 0 0; padding-left: 18px; color: #444; font-size: 14px; }
-  .sources-title { font-size: 13px; font-weight: 700; color: #666; margin-top: 12px; }
-  .error { color: #b00020; }
-  footer { color: #888; font-size: 13px; text-align: center; margin-top: 28px; line-height: 1.6; }
+  .status.warn { background: #fef3c7; color: #92400e; }
+  .answer { white-space: pre-wrap; line-height: 1.6; font-size: 15px; margin: 0; }
+  .sources-title { font-size: 12px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 14px; }
+  .sources { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .src {
+    font-size: 13px; background: #fff; border: 1px solid #cbd5e1;
+    border-radius: 999px; padding: 5px 12px; color: #334155;
+  }
+  a.src { color: #3730a3; text-decoration: none; border-color: #c7d2fe; background: #eef2ff; }
+  a.src:hover { text-decoration: underline; }
+  .error { color: #b91c1c; }
+  .dots::after { content: ""; animation: dots 1.4s steps(4) infinite; }
+  @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+
+  footer { text-align: center; color: #64748b; font-size: 13px; padding: 0 16px 26px; line-height: 1.7; }
+  footer a { color: #4f46e5; text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>ProofRAG</h1>
-  <p class="tagline">Ask a question about the Notion Help Center documents.
-  This system answers <b>only</b> from those documents, shows its sources,
-  and checks its own answer before showing it. If the answer is not in the
-  documents, it says so instead of making something up.</p>
 
-  <div class="card">
-    <label for="question">Your question</label>
-    <textarea id="question" placeholder="e.g. How do I share a page with a guest?"></textarea>
-    <button id="askBtn" onclick="ask()">Ask</button>
-    <p class="hint">An answer usually takes 10 to 40 seconds, because the system verifies it first. Follow-up questions work too - it remembers this conversation.</p>
-    <p class="examples">Try:
-      <a onclick="fill('How do I share a page with a guest?')">sharing a page with a guest</a> ·
-      <a onclick="fill('How do I export a page as a PDF?')">exporting a page as PDF</a> ·
-      <a onclick="fill('What is the recipe for biryani?')">something outside the docs</a>
-    </p>
+<header class="hero">
+  <h1>Proof<span class="rag">RAG</span></h1>
+  <p class="pitch">Ask anything about the Notion Help Center docs. ProofRAG answers <b>only</b> from those documents, <b>shows its sources</b>, and <b>verifies every answer</b> before you see it. If it is not in the docs, it says so — it never makes things up.</p>
+  <div class="chips">
+    <span class="chip">LangGraph</span>
+    <span class="chip">FastAPI</span>
+    <span class="chip">PostgreSQL + pgvector</span>
+    <span class="chip">Docker</span>
+    <span class="chip">AWS EC2 + RDS</span>
+    <span class="chip">GitHub Actions CI</span>
   </div>
+  <div class="stats">
+    <div class="stat"><div class="num">75 / 104</div><div class="lbl">questions fully correct</div></div>
+    <div class="stat"><div class="num">0</div><div class="lbl">fabricated answers</div></div>
+    <div class="stat"><div class="num">15 / 15</div><div class="lbl">unanswerable questions safely refused</div></div>
+  </div>
+</header>
 
-  <div id="results"></div>
+<main class="wrap">
+  <div class="panel">
+    <p class="examples-title">Try an example</p>
+    <div class="examples">
+      <span class="ex" onclick="fill('How do I share a page with a guest?')">Share a page with a guest</span>
+      <span class="ex" onclick="fill('How do I export a page as a PDF?')">Export a page as PDF</span>
+      <span class="ex" onclick="fill('Can they edit the page too?')">Follow-up: can they edit it too?</span>
+      <span class="ex" onclick="fill('What is the recipe for biryani?')">Ask something outside the docs</span>
+    </div>
 
-  <footer>Built by Sahil Saeid · LangGraph + FastAPI + PostgreSQL (pgvector) on AWS ·
-  <a href="https://github.com/sahilsaeidkhan/ProofRAG">Code and full results on GitHub</a></footer>
-</div>
+    <label for="question">Your question</label>
+    <textarea id="question" placeholder="Type your question about the Notion docs..."></textarea>
+    <div class="row">
+      <button id="askBtn" onclick="ask()">Ask ProofRAG</button>
+      <span class="hint">Answers take about 10–40 seconds — the system checks its own answer first. Follow-up questions work: it remembers this conversation.</span>
+    </div>
+
+    <div id="results"></div>
+  </div>
+</main>
+
+<footer>
+  Built by <b>Sahil Saeid</b> · AI/ML Engineer<br>
+  <a href="https://github.com/sahilsaeidkhan/ProofRAG">Code, evaluation and full results on GitHub</a> ·
+  <a href="https://proofrag.duckdns.org/docs">API docs</a>
+</footer>
 
 <script>
   var API = "https://proofrag.duckdns.org/ask";
@@ -100,6 +170,7 @@
 
   function fill(text) {
     document.getElementById("question").value = text;
+    document.getElementById("question").focus();
   }
 
   function statusLabel(status) {
@@ -107,6 +178,12 @@
     if (status === "refused_by_model" || status === "refused_no_results")
       return ["Not in the documents", "warn"];
     return ["Sent for human review", "warn"];
+  }
+
+  function renderAnswer(el, text) {
+    var esc = String(text || "")
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    el.innerHTML = esc.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   }
 
   function ask() {
@@ -117,14 +194,20 @@
     busy = true;
     var btn = document.getElementById("askBtn");
     btn.disabled = true;
-    btn.textContent = "Thinking...";
+    btn.textContent = "Working...";
 
-    var card = document.createElement("div");
-    card.className = "card";
-    card.innerHTML = '<p class="q"></p><p class="answer">Looking through the documents and verifying the answer...</p>';
-    card.querySelector(".q").textContent = question;
     var results = document.getElementById("results");
-    results.insertBefore(card, results.firstChild);
+
+    var userMsg = document.createElement("div");
+    userMsg.className = "msg-user";
+    userMsg.textContent = question;
+    results.appendChild(userMsg);
+
+    var botMsg = document.createElement("div");
+    botMsg.className = "msg-bot";
+    botMsg.innerHTML = '<p class="answer"><span class="dots">Searching the documents and verifying the answer</span></p>';
+    results.appendChild(botMsg);
+    botMsg.scrollIntoView({ behavior: "smooth", block: "center" });
     input.value = "";
 
     fetch(API, {
@@ -135,49 +218,47 @@
     .then(function (res) { return res.json(); })
     .then(function (data) {
       var pair = statusLabel(data.status);
-      var html = '<p class="q"></p><span class="status ' + pair[1] + '">' + pair[0] + '</span><p class="answer"></p>';
-      card.innerHTML = html;
-      card.querySelector(".q").textContent = question;
-      var raw = String(data.answer || "");
-      var esc = raw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      card.querySelector(".answer").innerHTML = esc.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      botMsg.innerHTML = '<span class="status ' + pair[1] + '">' + pair[0] + '</span><p class="answer"></p>';
+      renderAnswer(botMsg.querySelector(".answer"), data.answer || "");
       if (data.sources && data.sources.length) {
         var title = document.createElement("div");
         title.className = "sources-title";
         title.textContent = "Sources";
-        card.appendChild(title);
-        var ul = document.createElement("ul");
-        ul.className = "sources";
+        botMsg.appendChild(title);
+        var box = document.createElement("div");
+        box.className = "sources";
         data.sources.forEach(function (s) {
-          var li = document.createElement("li");
+          var name = null, url = null;
           if (s && typeof s === "object") {
-            var name = s.title || s.name || s.file || "Document";
-            if (s.url) {
-              var a = document.createElement("a");
-              a.href = s.url;
-              a.target = "_blank";
-              a.rel = "noopener";
-              a.textContent = name;
-              li.appendChild(a);
-            } else {
-              li.textContent = name;
-            }
+            name = s.title || s.name || s.file || "Document";
+            url = s.url || s.link || s.source_url || null;
           } else {
-            li.textContent = String(s);
+            name = String(s);
           }
-          ul.appendChild(li);
+          if (url) {
+            var a = document.createElement("a");
+            a.className = "src";
+            a.href = url; a.target = "_blank"; a.rel = "noopener";
+            a.textContent = name;
+            box.appendChild(a);
+          } else {
+            var span = document.createElement("span");
+            span.className = "src";
+            span.textContent = name;
+            box.appendChild(span);
+          }
         });
-        card.appendChild(ul);
+        botMsg.appendChild(box);
       }
+      botMsg.scrollIntoView({ behavior: "smooth", block: "center" });
     })
     .catch(function () {
-      card.innerHTML = '<p class="q"></p><p class="answer error">Something went wrong while asking. Please try again in a moment.</p>';
-      card.querySelector(".q").textContent = question;
+      botMsg.innerHTML = '<p class="answer error">Something went wrong while asking. Please try again in a moment.</p>';
     })
     .finally(function () {
       busy = false;
       btn.disabled = false;
-      btn.textContent = "Ask";
+      btn.textContent = "Ask ProofRAG";
     });
   }
 
