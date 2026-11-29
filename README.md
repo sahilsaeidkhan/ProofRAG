@@ -6,7 +6,7 @@ ProofRAG is my attempt at fixing that. You give it company documents. It answers
 
 Status: live. The full system runs on AWS — a FastAPI service in a Docker container on EC2, with PostgreSQL and pgvector on RDS holding the vectors, the conversation memory and the audit log. Every push runs CI on GitHub Actions first. Evaluation is finished and written up below, with the failures included.
 
-**Live demo:** http://15.207.89.240:8000/docs — open the `/ask` endpoint and try it.
+**Live demo:** https://proofrag-frontend.vercel.app — ask it anything about the Notion help docs. (API docs: https://proofrag.duckdns.org/docs)
 
 ## Architecture
 
