@@ -1,11 +1,13 @@
 import operator
 from typing import TypedDict, Annotated
 from langgraph.graph import StateGraph, START, END
-from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.postgres import PostgresSaver
+from psycopg.rows import dict_row
 
 from src.retrieval import search
 from src.generation import generate_answer, verify_answer, reformulate, REFUSAL_TEXT, llm, _to_text
 from src.config import THRESHOLD
+from src.db import get_connection
 
 
 class RagState(TypedDict):
@@ -112,7 +114,17 @@ builder.add_conditional_edges("verify", route_after_verify,
                               {"generate": "generate", "record": "record"})
 builder.add_edge("escalate", "record")
 builder.add_edge("record", END)
-graph = builder.compile(checkpointer=MemorySaver())
+
+# Conversation memory now lives in the same RDS database as the vectors,
+# so it survives restarts. (The old MemorySaver kept it in RAM only.)
+# The saver needs autocommit + dict rows on its connection.
+_checkpoint_conn = get_connection()
+_checkpoint_conn.autocommit = True
+_checkpoint_conn.row_factory = dict_row
+checkpointer = PostgresSaver(_checkpoint_conn)
+checkpointer.setup()
+
+graph = builder.compile(checkpointer=checkpointer)
 
 
 def ask_graph(question, thread_id="default"):
