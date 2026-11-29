@@ -4,7 +4,30 @@ Support teams answer the same questions again and again. The answers are already
 
 ProofRAG is my attempt at fixing that. You give it company documents. It answers questions only from those documents, and it shows the source with every answer. If the answer is not in the documents, it says so, or passes the question to a human. It does not guess.
 
-Status: Phase 1, Phase 2 and Phase 3 are done. Phase 4 is in progress. The pipeline has been moved out of the notebooks into a proper Python package, and the improvement experiments are finished: every change was measured on the same fixed test set before it was allowed to stay. What is left in Phase 4 is the production work: the agent graph, the API, the database and the deployment.
+Status: live. The full system runs on AWS — a FastAPI service in a Docker container on EC2, with PostgreSQL and pgvector on RDS holding the vectors, the conversation memory and the audit log. Every push runs CI on GitHub Actions first. Evaluation is finished and written up below, with the failures included.
+
+**Live demo:** http://15.207.89.240:8000/docs — open the `/ask` endpoint and try it.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    U[User] --> API[FastAPI on EC2, Docker]
+    API --> RW[Rewrite follow-up into a standalone question]
+    RW --> S[Search pgvector on RDS]
+    S --> GATE{Best score at or above 0.30?}
+    GATE -- no --> C[Correct the spelling, search once more]
+    C --> GATE
+    GATE -- still no --> ESC[Escalate to a human]
+    GATE -- yes --> GEN[Generate the answer from the chunks]
+    GEN --> V{Verify the answer against the chunks}
+    V -- pass --> A[Answer, with sources]
+    V -- fail once --> GEN2[Retry with a stricter prompt]
+    GEN2 --> V
+    V -- fail again --> ESC
+    API -.-> MEM[(Postgres checkpointer: conversation memory)]
+    API -.-> LOG[(Audit log: every request, with latency)]
+```
 
 ## The problem in numbers
 
@@ -12,11 +35,11 @@ Knowledge workers spend about 1.8 hours a day just looking for information insid
 
 ## How it works
 
-Documents come in as help pages in markdown (PDF support comes later). They get split into small chunks, turned into embeddings, and stored in a vector store. Each chunk is also indexed under a few questions that the chunk can answer, generated when the index is built. Users ask in their own words, and a question matches a question far better than it matches a paragraph, so this lifts a lot of casually worded questions that plain chunk search used to miss. When a generated question matches, the system pulls in the real chunk behind it, so the model always reads the document, never the generated question.
+Documents come in as help pages in markdown (PDF support comes later). They get split into small chunks, turned into embeddings, and stored in PostgreSQL with pgvector. Each chunk is also indexed under a few questions that the chunk can answer, generated when the index is built. Users ask in their own words, and a question matches a question far better than it matches a paragraph, so this lifts a lot of casually worded questions that plain chunk search used to miss. When a generated question matches, the system pulls in the real chunk behind it, so the model always reads the document, never the generated question.
 
-When someone asks something, the system searches. A score threshold stops weak matches before they reach the model. If the best score is too low, the system first tries correcting the spelling of the question and searches once more, because a single typo can drag a good question's score from 0.59 down to 0.13. The language model then answers using only the picked chunks. After the answer is generated, a second check makes sure the answer is actually supported by the chunks. If the check fails, the model retries once with a stricter instruction. If it still fails, or confidence is low, the question gets flagged for a human instead of being sent out as it is.
+The answering pipeline is a LangGraph graph. When someone asks something, follow-up questions are first rewritten into standalone questions using the conversation history, which is stored in Postgres (a LangGraph checkpointer), so memory survives restarts and is shared across processes. Then the system searches. A score threshold stops weak matches before they reach the model. If the best score is too low, the system first tries correcting the spelling of the question and searches once more, because a single typo can drag a good question's score from 0.59 down to 0.13. The language model then answers using only the picked chunks. After the answer is generated, a second check makes sure the answer is actually supported by the chunks. If the check fails, the model retries once with a stricter instruction. If it still fails, or confidence is low, the question gets flagged for a human instead of being sent out as it is. Every request that reaches the API is also written to an audit log with its status, best score and latency.
 
-The notebooks also had conversation memory, hybrid search (meaning based search plus BM25 keyword search), a cross encoder reranker, and multi query expansion. Phase 3 measured all of it, and on my data the plain semantic search beat every fancier variant, so semantic search is what the packaged system runs. The rest stays in the notebooks as experiments, with their numbers. Conversation memory comes back later in Phase 4, as part of the agent graph.
+The notebooks also had hybrid search (meaning based search plus BM25 keyword search), a cross encoder reranker, and multi query expansion. Phase 3 measured all of it, and on my data the plain semantic search beat every fancier variant, so semantic search is what the packaged system runs. The rest stays in the notebooks as experiments, with their numbers.
 
 Right now the corpus is 25 Notion help articles, kept on my machine only, because they are Notion's content and not mine to redistribute. The code is public, the data is not. The generated questions file is in the repo, so the index can be rebuilt exactly without calling an API again.
 
@@ -56,24 +79,56 @@ On Gemini (gemini-3.5-flash-lite, a much smaller model): 72 fully correct, 1 par
 
 On both models, all 15 no-answer questions were handled safely and zero answers were invented. On Groq, two of the 15 got a grounded "no" instead of a plain refusal (for example, PayPal is not among the payment methods the documents list), and the other 13 were refused outright.
 
-What is still weak, honestly:
+## Latency, measured live
+
+On 29 Nov 2026 I sent 10 live questions to the deployed API and read the timings from the audit log: 8 answerable questions, 1 follow-up, and 2 questions whose answers are not in the documents.
+
+| Outcome | Count | Average time |
+|---|---|---|
+| Answered | 6 | 8.3 s |
+| Refused by the model | 1 | 4.5 s |
+| Escalated, low confidence | 1 | 9.7 s |
+| Escalated, failed verification | 2 | 40.6 s |
+
+Overall average 14.5 s, fastest 2.0 s, slowest 46.1 s. The verification step is the expensive part: it adds one model call to every answer, and the retry path (generate, verify, stricter generate, verify again) is where the 40 second cases come from. The two unanswerable questions were both stopped safely, one by the score gate and one by the model itself. Zero fabrications in this run too.
+
+Cost so far is zero in cash terms: the model runs on Groq's free tier and the AWS resources are inside the free tier. A per-question cost figure would need token counts, and the audit log does not record tokens yet, so I am not going to invent one.
+
+## Deployment
+
+- **API:** FastAPI, packaged as a Docker image (python:3.13-slim, CPU-only torch, the embedding model baked in), running on an EC2 t3.micro instance in Mumbai (ap-south-1).
+- **Database:** PostgreSQL on RDS with the pgvector extension. One database holds the chunk embeddings (689 chunks, 2,065 generated questions), the LangGraph checkpoints (conversation memory) and the audit log.
+- **Retrieval note:** FAISS returns squared L2 distances and pgvector returns true distances, so the search score is computed as 1 − distance²/√2 in SQL to keep the same scale the threshold was tuned on. After the move, the same test question scored 0.832 on both stores.
+- **CI:** GitHub Actions on every push — a clean machine installs the project from scratch and compiles every Python file. First run passed in 1m 30s.
+- **Updates:** push to GitHub, pull on the server, rebuild the image, replace the container. Secrets live only in an env file on each machine; nothing secret is in the repo or the image.
+- **Guardrails worth naming:** the RDS security group only accepts connections from my IP and from the EC2 security group. The database requires SSL.
+
+## What is still weak, honestly
 
 - Three questions score below any usable threshold (0.15 to 0.28). Their answers are split across two places in an article, so no single chunk matches them well. That is a chunking and document problem, not a model problem, and no setting I tried fixes it.
 - One question (how to search for a page) failed three different ways across three runs: answered once, refused once, and once its answer failed the verification check. The models are not fully deterministic, and borderline questions show it.
-- The generated FAQ questions vary in quality. One question the small pilot lifted cleanly did not lift in the full index, where it competes with 2,700 other entries.
-- Latency and cost per question are still not measured. That is missing and I am not going to pretend otherwise.
+- The generated FAQ questions vary in quality. One question the small pilot lifted cleanly did not lift in the full index, where it competes with 2,065 other entries.
+- It is slow. About 8 seconds for a normal answer, and around 40 seconds when the verification retry path runs. That is the price of checking every answer, and right now I am paying it on purpose.
+- Two of the ten live latency-test questions were escalated by the verification check even with good retrieval scores (0.71 and 0.75). The over-refusal problem is smaller than it was, not gone.
+- Token usage is not logged, so cost per question is unknown (see the latency section).
+
+## What I would do next
+
+- **Cut latency:** verify only mid-confidence answers instead of all of them, use a small fast model for the rewrite and verify steps, and cache answers to repeated questions.
+- **Log tokens** in the audit table, so cost per question becomes a measured number instead of a guess.
+- **A small automated test suite** that CI can run, on top of the install and compile checks it does today.
 
 ## Build phases
 
 Phase 1. Basic pipeline. Load documents, chunk them, store embeddings, retrieve, answer. **Done.**
 Phase 2. Better retrieval. Hybrid search, reranking, conversation memory, self verification, one advanced trick (multi query) with measurements. **Done.**
 Phase 3. Evaluation. A fixed set of 100 questions, checked for correct answers and correct sources. **Done.**
-Phase 4. Production layer. **In progress.** The pipeline is packaged and the improvement round is done (results above). Next: rebuild the pipeline as an agent graph with LangGraph, which can retry a refused question with different wording before escalating it and brings conversation memory back, then FastAPI backend, Docker, AWS deployment (S3 for documents, PostgreSQL with pgvector on RDS for vectors and app data), guardrails, audit logs, tests, CI.
-Phase 5. Finish. Architecture diagram, live demo, demo video.
+Phase 4. Production layer. **Done.** The pipeline rebuilt as a LangGraph agent graph (rewrite, gate, spelling-correction loop, strict retry, escalation), conversation memory on a Postgres checkpointer, FastAPI, Docker, AWS deployment (EC2 + RDS with pgvector), audit log, GitHub Actions CI.
+Phase 5. Finish. **Almost done.** Latency measured, this README written. Left: the demo video.
 
-## Tech used so far
+## Tech stack
 
-Python, LangChain, FAISS (local vector store), BM25 for keyword search, MiniLM embeddings, a cross encoder reranker, Groq running openai/gpt-oss-120b as the main language model, Gemini (gemini-3.5-flash-lite) used as a second model for experiments and cross-checking, Streamlit for a small test UI. Phase 4 moves the vectors to PostgreSQL with pgvector on AWS RDS.
+Python, LangGraph, LangChain, FastAPI, PostgreSQL with pgvector (AWS RDS), Docker, AWS EC2, GitHub Actions, MiniLM embeddings (all-MiniLM-L6-v2), Groq running openai/gpt-oss-120b as the main language model, Gemini (gemini-3.5-flash-lite) as the second model for evaluation, Streamlit for a small test UI. FAISS and BM25 live on in the experiment notebooks.
 
 ## Data source
 
@@ -81,11 +136,11 @@ Python, LangChain, FAISS (local vector store), BM25 for keyword search, MiniLM e
 
 ## Honest notes
 
-This is not finished. What is measured is written above, including the parts that went badly. I would rather show real results late than invent good looking ones early.
+What is measured is written above, including the parts that went badly. I would rather show real results late than invent good looking ones early.
 
 One loose end from earlier is now closed: the corpus folder always had 25 clean files. The extra chunks I saw came from an old saved index, and re-running ingestion fixed it.
 
-The known weakness is still over-refusal, but it shrank: from 31 out of 89 answerable questions at the start of Phase 4 to 11 in the final configuration. The improvement round is closed now. Whatever is left is written above as known limits, and the remaining planned gain is the retry loop inside the agent graph, not more tuning.
+The known weakness is still over-refusal, but it shrank: from 31 out of 89 answerable questions at the start of Phase 4 to 11 in the final configuration. The improvement round is closed now. Whatever is left is written above as known limits.
 
 Evaluation runs on free API tiers, which have real daily limits. The Groq free tier allows 200,000 tokens a day, and on 23 Nov the day's test runs used up the whole budget and one test had to stop at its first question and wait for the next day. Experiments were moved to Gemini's free tier because its limit is per request count, which suits test runs better, and the final configuration was then verified on Groq. Free tiers have real limits. Measuring cost properly is still on my list, and this is exactly why it matters.
 
