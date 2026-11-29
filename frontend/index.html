@@ -138,7 +138,9 @@
       var html = '<p class="q"></p><span class="status ' + pair[1] + '">' + pair[0] + '</span><p class="answer"></p>';
       card.innerHTML = html;
       card.querySelector(".q").textContent = question;
-      card.querySelector(".answer").textContent = data.answer || "";
+      var raw = String(data.answer || "");
+      var esc = raw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      card.querySelector(".answer").innerHTML = esc.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
       if (data.sources && data.sources.length) {
         var title = document.createElement("div");
         title.className = "sources-title";
@@ -148,7 +150,21 @@
         ul.className = "sources";
         data.sources.forEach(function (s) {
           var li = document.createElement("li");
-          li.textContent = s;
+          if (s && typeof s === "object") {
+            var name = s.title || s.name || s.file || "Document";
+            if (s.url) {
+              var a = document.createElement("a");
+              a.href = s.url;
+              a.target = "_blank";
+              a.rel = "noopener";
+              a.textContent = name;
+              li.appendChild(a);
+            } else {
+              li.textContent = name;
+            }
+          } else {
+            li.textContent = String(s);
+          }
           ul.appendChild(li);
         });
         card.appendChild(ul);
