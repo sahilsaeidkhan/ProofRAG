@@ -3,113 +3,289 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ProofRAG - Ask a question</title>
-<meta name="description" content="Ask a question about the Notion Help Center documents. ProofRAG answers only from the documents, with sources.">
+<title>ProofRAG — Answers you can prove</title>
+<meta name="description" content="Ask a question about the Notion Help Center documents. ProofRAG answers only from the documents, with sources — verified before it is shown.">
+<meta name="theme-color" content="#070510">
+<meta property="og:title" content="ProofRAG — Answers you can prove">
+<meta property="og:description" content="An agentic RAG system that answers only from your documents, cites its sources, verifies every answer, and refuses instead of guessing.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070510'/%3E%3Cpath d='M9 5h11l5 5v17H9z' fill='none' stroke='%238b7cf6' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M12.5 20.5l2.2 2.2 4.3-4.4' fill='none' stroke='%238b7cf6' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
-  * { box-sizing: border-box; }
+  :root {
+    --bg: #070510;
+    --panel: #0e0b1d;
+    --panel-2: #120e26;
+    --line: rgba(167, 155, 255, 0.13);
+    --line-strong: rgba(167, 155, 255, 0.26);
+    --text: #f2f0fc;
+    --muted: #a49ec4;
+    --faint: #6f6a94;
+    --accent: #8b7cf6;
+    --accent-2: #38bdf8;
+    --accent-deep: #6d4fe0;
+    --accent-soft: rgba(139, 124, 246, 0.12);
+    --accent-line: rgba(139, 124, 246, 0.4);
+    --ok: #34d399;
+    --ok-soft: rgba(52, 211, 153, 0.12);
+    --warn: #e5b93d;
+    --warn-soft: rgba(229, 185, 61, 0.12);
+    --danger: #fb4d42;
+    --radius: 18px;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
   body {
-    font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-    background: #f6f7f9;
-    color: #1c1e21;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background:
+      radial-gradient(900px 480px at 85% -10%, rgba(139, 124, 246, 0.16), transparent 60%),
+      radial-gradient(700px 500px at -10% 35%, rgba(56, 189, 248, 0.08), transparent 60%),
+      var(--bg);
+    color: var(--text);
     margin: 0;
-    padding: 28px 16px 48px;
+    min-height: 100vh;
+    line-height: 1.55;
+    overflow-x: hidden;
   }
-  .wrap { max-width: 720px; margin: 0 auto; }
-  h1 { font-size: 26px; margin: 0 0 4px; text-align: center; }
-  .sub { text-align: center; color: #555; margin: 0 0 22px; font-size: 15px; }
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      linear-gradient(rgba(167,155,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(167,155,255,0.04) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, black 30%, transparent 75%);
+    -webkit-mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, black 30%, transparent 75%);
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ---------- Nav ---------- */
+  nav {
+    position: sticky; top: 0; z-index: 50;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    background: rgba(7, 5, 16, 0.72);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-in { max-width: 1180px; margin: 0 auto; padding: 0 22px; height: 60px; display: flex; align-items: center; gap: 18px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; letter-spacing: -0.02em; color: var(--text); }
+  .brand svg { width: 26px; height: 26px; }
+  .brand span { color: var(--accent); }
+  .nav-links { margin-left: auto; display: flex; align-items: center; gap: 22px; font-size: 13.5px; font-weight: 550; }
+  .nav-links a { color: var(--muted); padding: 6px 2px; }
+  .nav-links a:hover { color: var(--text); text-decoration: none; }
+  @media (max-width: 560px) { .nav-links a.hide-s { display: none; } }
+  .nav-pill {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--accent); border: 1px solid var(--accent-line); background: var(--accent-soft);
+    padding: 5px 11px; border-radius: 999px; white-space: nowrap;
+  }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    position: relative; z-index: 1;
+    max-width: 1180px; margin: 0 auto; padding: 64px 22px 8px;
+    display: grid; grid-template-columns: 1fr; gap: 44px;
+  }
+  @media (min-width: 960px) { .hero { grid-template-columns: 1.05fr 0.95fr; gap: 56px; padding-top: 84px; align-items: start; } }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 11.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--accent); border: 1px solid var(--accent-line); background: var(--accent-soft);
+    padding: 6px 13px; border-radius: 999px; margin-bottom: 22px;
+  }
+  h1.display { font-size: clamp(42px, 6.2vw, 68px); line-height: 1.02; font-weight: 850; letter-spacing: -0.035em; margin-bottom: 20px; }
+  h1.display .grad {
+    background: linear-gradient(92deg, #8b7cf6 5%, #c4b5fd 45%, #38bdf8 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero-sub { color: var(--muted); font-size: 17px; line-height: 1.65; max-width: 520px; margin-bottom: 28px; }
+  .hero-sub b { color: var(--text); font-weight: 650; }
+  .stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 30px; }
+  .stat { border: 1px solid var(--line); background: rgba(255,255,255,0.02); border-radius: 12px; padding: 10px 16px; min-width: 108px; }
+  .stat .v { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .stat .k { font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.09em; font-weight: 650; margin-top: 1px; }
+  .hero-points { list-style: none; display: grid; gap: 11px; font-size: 14.5px; color: var(--muted); }
+  .hero-points li { display: flex; gap: 11px; align-items: flex-start; }
+  .hero-points svg { width: 17px; height: 17px; color: var(--accent); flex: none; margin-top: 2px; }
+  .hero-points b { color: var(--text); font-weight: 650; }
+
+  /* ---------- Cards (ask card + JS result cards share .card) ---------- */
   .card {
-    background: #fff;
-    border: 1px solid #ddd;
-    border-radius: 12px;
-    padding: 16px;
+    position: relative;
+    background: linear-gradient(180deg, rgba(255,255,255,0.045), rgba(255,255,255,0.012) 40%), var(--panel);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    padding: 24px;
     margin-bottom: 16px;
+    box-shadow: 0 30px 80px -24px rgba(0,0,0,0.8), 0 0 90px -34px rgba(139,124,246,0.4);
   }
-  label { font-weight: 600; display: block; margin-bottom: 8px; }
+  .ask-card::before {
+    content: ""; position: absolute; inset: -1px; border-radius: var(--radius); padding: 1px;
+    background: linear-gradient(160deg, rgba(139,124,246,0.55), transparent 30%, transparent 70%, rgba(56,189,248,0.35));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none;
+  }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .card-head h2 { font-size: 17px; font-weight: 750; letter-spacing: -0.015em; }
+  .card-head .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; color: var(--faint); letter-spacing: 0.06em; }
+  label { font-weight: 650; font-size: 14px; display: block; margin-bottom: 9px; }
   textarea {
-    width: 100%;
-    font-size: 16px;
-    padding: 10px;
-    border: 1px solid #bbb;
-    border-radius: 8px;
-    resize: vertical;
-    min-height: 64px;
-    font-family: inherit;
+    width: 100%; font-size: 16px; padding: 13px 14px;
+    border: 1px solid var(--line-strong); border-radius: 12px;
+    resize: vertical; min-height: 76px; font-family: inherit;
+    background: #080614; color: var(--text);
+    transition: border-color .16s var(--ease), box-shadow .16s var(--ease);
   }
-  textarea:focus { outline: none; border-color: #0b5fff; }
-  button {
-    margin-top: 12px;
-    background: #0b5fff;
-    color: #fff;
-    border: none;
-    font-size: 16px;
-    padding: 10px 22px;
-    border-radius: 8px;
-    cursor: pointer;
+  textarea::placeholder { color: var(--faint); }
+  textarea:hover { border-color: rgba(167,155,255,0.38); }
+  textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(139,124,246,0.18); }
+  #askBtn {
+    margin-top: 14px; width: 100%; min-height: 50px;
+    background: linear-gradient(180deg, #7c5cf0, var(--accent-deep)); color: #fff;
+    border: 1px solid rgba(139,124,246,0.55); font-size: 15.5px; font-weight: 700;
+    padding: 12px 22px; border-radius: 12px; cursor: pointer; font-family: inherit;
+    box-shadow: 0 10px 30px -8px rgba(109,79,224,0.6), inset 0 1px 0 rgba(255,255,255,0.22);
+    transition: filter .16s var(--ease), transform .12s var(--ease);
   }
-  button:disabled { background: #9db9e8; cursor: wait; }
-  .hint { color: #777; font-size: 13px; margin-top: 10px; line-height: 1.5; }
-  .q { font-weight: 600; margin: 0 0 6px; }
+  #askBtn:hover:not(:disabled) { filter: brightness(1.09); transform: translateY(-1px); }
+  #askBtn:disabled { background: var(--panel-2); border-color: var(--line-strong); color: var(--muted); box-shadow: none; cursor: wait; }
+  .hint { color: var(--faint); font-size: 13px; margin-top: 13px; line-height: 1.55; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .examples span { font-size: 12px; color: var(--faint); align-self: center; margin-right: 2px; }
+  .ex-chip {
+    font-size: 12.5px; font-weight: 550; color: var(--muted);
+    border: 1px solid var(--line); background: rgba(255,255,255,0.02);
+    padding: 6px 12px; border-radius: 999px;
+  }
+
+  /* Result cards (built by the script) */
+  .q { font-weight: 700; font-size: 15.5px; margin: 0 0 8px; letter-spacing: -0.01em; }
   .status {
-    display: inline-block;
-    font-size: 12px;
-    font-weight: 700;
-    padding: 2px 8px;
-    border-radius: 20px;
-    margin-bottom: 8px;
-    background: #e7f4e4;
-    color: #1e6b1e;
+    display: inline-block; font-size: 11.5px; font-weight: 750;
+    letter-spacing: 0.05em; text-transform: uppercase;
+    padding: 4px 11px; border-radius: 999px; margin-bottom: 10px;
+    background: var(--ok-soft); color: var(--ok); border: 1px solid rgba(52,211,153,0.35);
   }
-  .status.warn { background: #fdf0d5; color: #8a5a00; }
-  .answer { white-space: pre-wrap; line-height: 1.55; margin: 0; }
-  .sources { margin: 12px 0 0; padding-left: 18px; color: #444; font-size: 14px; }
-  .sources-title { font-size: 13px; font-weight: 700; color: #666; margin-top: 12px; }
-  .error { color: #b00020; }
-  .scroll-note {
-    text-align: center; color: #888; font-size: 13px;
-    margin: 34px 0 14px;
+  .status.warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(229,185,61,0.4); }
+  .answer { white-space: pre-wrap; line-height: 1.65; margin: 0; font-size: 15px; color: #ddd9f5; }
+  .answer strong { color: var(--text); }
+  .sources { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .sources a { color: var(--accent); }
+  .sources-title { font-size: 12px; font-weight: 750; letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint); margin-top: 16px; }
+  .error { color: var(--danger); }
+
+  /* ---------- Below fold ---------- */
+  .below { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; padding: 10px 22px 84px; }
+  #results { max-width: 1180px; margin: 0 auto; padding: 6px 22px 0; position: relative; z-index: 1; }
+  @media (min-width: 960px) {
+    #results .card { width: 45.2%; margin-left: auto; }
   }
-  .details h2 { font-size: 18px; margin: 0 0 10px; }
-  .details h3 { font-size: 15px; margin: 18px 0 6px; }
-  .details p, .details li { font-size: 14.5px; line-height: 1.6; color: #333; }
-  .details ul { margin: 6px 0; padding-left: 20px; }
-  .details a { color: #0b5fff; text-decoration: none; }
-  .details a:hover { text-decoration: underline; }
-  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 4px; }
+  .scroll-note { text-align: center; color: var(--faint); font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase; margin: 44px 0 6px; }
+  section { margin-top: 74px; }
+  .over { font-size: 11.5px; font-weight: 750; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; }
+  section h2 { font-size: clamp(26px, 3.4vw, 34px); font-weight: 820; letter-spacing: -0.028em; margin-bottom: 12px; }
+  section h3 { font-size: 17px; font-weight: 720; letter-spacing: -0.015em; margin: 30px 0 10px; }
+  section p, section li { color: var(--muted); font-size: 15.5px; line-height: 1.7; }
+  section p b { color: var(--text); }
+  .lead { max-width: 720px; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 16px 0 10px; }
   .node {
-    background: #f2f6ff; border: 1.5px solid #b9cdf5; border-radius: 10px;
-    padding: 7px 10px; font-size: 13px; font-weight: 600; color: #173a75;
-    text-align: center; line-height: 1.35;
+    background: var(--panel); border: 1px solid var(--line-strong); border-radius: 12px;
+    padding: 11px 14px; font-size: 13.5px; font-weight: 700; color: var(--text);
+    text-align: left; line-height: 1.4;
   }
-  .node small { display: block; font-weight: 400; color: #5a6b8a; font-size: 11.5px; }
-  .node.db { background: #eefaf0; border-color: #a9d8b2; color: #1e5b2a; }
-  .node.db small { color: #4d7a58; }
-  .node.warn { background: #fff7e8; border-color: #ecc887; color: #7a5200; }
-  .node.warn small { color: #96762e; }
-  .arrow { color: #0b5fff; font-weight: 800; font-size: 15px; }
-  footer { color: #888; font-size: 13px; text-align: center; margin-top: 28px; line-height: 1.6; }
+  .node small { display: block; font-weight: 500; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .node.db { border-color: rgba(52,211,153,0.4); background: linear-gradient(180deg, rgba(52,211,153,0.07), transparent), var(--panel); }
+  .node.warn { border-color: rgba(229,185,61,0.42); background: linear-gradient(180deg, rgba(229,185,61,0.07), transparent), var(--panel); }
+  .arrow { color: var(--accent); font-weight: 800; font-size: 15px; align-self: center; }
+  .result-stats { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 16px; max-width: 860px; }
+  @media (min-width: 700px) { .result-stats { grid-template-columns: repeat(3, 1fr); } }
+  .rstat { border: 1px solid var(--line); background: var(--panel); border-radius: 14px; padding: 20px; }
+  .rstat .v { font-size: 30px; font-weight: 850; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .rstat .k { color: var(--muted); font-size: 13.5px; margin-top: 4px; line-height: 1.5; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .chip { font-size: 12.5px; font-weight: 600; color: var(--text); background: var(--panel); border: 1px solid var(--line-strong); border-radius: 999px; padding: 6px 14px; }
+  .links-line { margin-top: 26px; font-size: 15px; }
+  footer { position: relative; z-index: 1; border-top: 1px solid var(--line); }
+  .foot-in {
+    max-width: 1180px; margin: 0 auto; padding: 30px 22px 40px;
+    display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; justify-content: space-between;
+    color: var(--faint); font-size: 13px;
+  }
+  .foot-in .fbrand { color: var(--muted); font-weight: 650; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>ProofRAG</h1>
-  <p class="sub">Ask a question about the Notion Help Center documents.</p>
 
-  <div class="card">
+<nav>
+  <div class="nav-in">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#8b7cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/></svg>
+      Proof<span>RAG</span>
+    </div>
+    <div class="nav-links">
+      <a class="hide-s" href="#about">About</a>
+      <a class="hide-s" href="#how">How it works</a>
+      <a href="https://github.com/sahilsaeidkhan/ProofRAG" target="_blank" rel="noopener">GitHub</a>
+      <span class="nav-pill">Agentic RAG</span>
+    </div>
+  </div>
+</nav>
+
+<div class="hero">
+  <div class="hero-copy">
+    <div class="eyebrow">RAG · Agentic AI</div>
+    <h1 class="display">Answers you<br><span class="grad">can prove.</span></h1>
+    <p class="hero-sub">Ask a question about the Notion Help Center documents. ProofRAG answers <b>only from the documents</b>, shows its sources, and <b>verifies every answer</b> before you see it. If the answer is not in the documents, it refuses — it never guesses.</p>
+    <div class="stats">
+      <div class="stat"><div class="v">75/104</div><div class="k">Fully correct</div></div>
+      <div class="stat"><div class="v">0</div><div class="k">Fabricated answers</div></div>
+      <div class="stat"><div class="v">15/15</div><div class="k">Refusals, safe</div></div>
+    </div>
+    <ul class="hero-points">
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Grounded</b> — every claim is checked against the source text.</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Agentic workflow</b> — retrieve, generate, verify, escalate, as separate steps.</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Human backstop</b> — if verification fails twice, a person reviews it.</span></li>
+    </ul>
+  </div>
+
+  <div class="card ask-card">
+    <div class="card-head">
+      <h2>Ask a question</h2>
+      <span class="mono">POST /ask</span>
+    </div>
     <label for="question">Your question</label>
     <textarea id="question" placeholder="e.g. How do I share a page with a guest?"></textarea>
     <button id="askBtn" onclick="ask()">Ask</button>
     <p class="hint">An answer usually takes 10 to 40 seconds, because the system verifies it first. Follow-up questions work too - it remembers this conversation.</p>
+    <div class="examples">
+      <span>Try:</span>
+      <span class="ex-chip">How do I share a page with a guest?</span>
+      <span class="ex-chip">What is a Notion workspace?</span>
+      <span class="ex-chip">How do I recover a deleted page?</span>
+    </div>
   </div>
+</div>
 
-  <div id="results"></div>
+<div id="results"></div>
 
+<div class="below">
   <p class="scroll-note">— scroll for details —</p>
 
-  <div class="card details">
+  <section id="about">
+    <div class="over">01 — About</div>
     <h2>About this project</h2>
-    <p>ProofRAG answers questions <b>only</b> from the Notion Help Center documents. Every answer carries its sources and is verified against them before it is shown. If the answer is not in the documents, it refuses instead of guessing.</p>
+    <p class="lead">ProofRAG answers questions <b>only</b> from the Notion Help Center documents. Every answer carries its sources and is verified against them before it is shown. If the answer is not in the documents, it refuses instead of guessing.</p>
+  </section>
 
-    <h3>How it works</h3>
+  <section id="how">
+    <div class="over">02 — The Pipeline</div>
+    <h2>How it works</h2>
     <div class="flow">
       <span class="node">You<small>ask a question</small></span>
       <span class="arrow">&#8594;</span>
@@ -130,20 +306,34 @@
       <span class="node warn">If verify fails<small>one strict retry, else a human reviews it</small></span>
     </div>
 
-    <h3>Results - 104 test questions</h3>
-    <ul>
-      <li>75 fully correct · 0 fabricated answers</li>
-      <li>15/15 unanswerable questions safely refused</li>
-    </ul>
+    <h3>Results — 104 test questions</h3>
+    <div class="result-stats">
+      <div class="rstat"><div class="v">75</div><div class="k">fully correct answers out of 104</div></div>
+      <div class="rstat"><div class="v">0</div><div class="k">fabricated answers — it never invents</div></div>
+      <div class="rstat"><div class="v">15/15</div><div class="k">unanswerable questions safely refused</div></div>
+    </div>
 
     <h3>Built with</h3>
-    <p>Python · LangGraph · FastAPI · PostgreSQL + pgvector · Docker · AWS EC2 + RDS · GitHub Actions CI</p>
+    <div class="chips">
+      <span class="chip">Python</span>
+      <span class="chip">LangGraph</span>
+      <span class="chip">FastAPI</span>
+      <span class="chip">PostgreSQL + pgvector</span>
+      <span class="chip">Docker</span>
+      <span class="chip">AWS EC2 + RDS</span>
+      <span class="chip">GitHub Actions CI</span>
+    </div>
 
-    <p><a href="https://github.com/sahilsaeidkhan/ProofRAG">Code and full evaluation on GitHub</a> · <a href="https://proofrag.duckdns.org/docs">API docs</a></p>
-  </div>
-
-  <footer>Built by Sahil Saeid · AI/ML Engineer</footer>
+    <p class="links-line"><a href="https://github.com/sahilsaeidkhan/ProofRAG">Code and full evaluation on GitHub</a> · <a href="https://proofrag.duckdns.org/docs">API docs</a></p>
+  </section>
 </div>
+
+<footer>
+  <div class="foot-in">
+    <div><span class="fbrand">ProofRAG</span> · Built by Sahil Saeid · AI/ML Engineer</div>
+    <div>Answers only from documents — verified, cited, or refused.</div>
+  </div>
+</footer>
 
 <script>
   var API = "https://proofrag.duckdns.org/ask";
