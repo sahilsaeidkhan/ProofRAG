@@ -259,6 +259,7 @@
       <h2>Ask a question</h2>
       <span class="mono">POST /ask</span>
     </div>
+    <p id="demoBanner" style="display:none; margin:0 0 12px; padding:10px 12px; border:1px solid rgba(229,185,61,0.45); border-radius:10px; color:#e5b93d; font-size:13px; font-weight:600;">Live API is being restored — showing the demo experience</p>
     <label for="question">Your question</label>
     <textarea id="question" placeholder="e.g. How do I share a page with a guest?"></textarea>
     <button id="askBtn" onclick="ask()">Ask</button>
@@ -340,6 +341,48 @@
   var threadId = "web-" + Math.random().toString(36).slice(2, 10);
   var busy = false;
 
+  // Demo fallback: used only while the live API is unreachable.
+  // Prepared sample answers exist for the three example questions;
+  // anything else gets a demo note instead of an error.
+  function demoAnswer(question) {
+    var q = question.toLowerCase();
+    if (q.indexOf("share") !== -1 && q.indexOf("guest") !== -1) {
+      return {
+        status: "answered",
+        answer: "Open the page and click **Share** in the top right. Enter the guest's email address, choose what they can do (view, comment, or edit), and click **Invite**. Guests see only the pages shared with them — they do not get access to the whole workspace.",
+        sources: [{ title: "Notion Help Center — Sharing & permissions" }]
+      };
+    }
+    if (q.indexOf("workspace") !== -1) {
+      return {
+        status: "answered",
+        answer: "A **workspace** is the home for your work in Notion. Everything you create — pages, databases, and projects — lives inside one workspace, and the people you invite into it can collaborate on that content together.",
+        sources: [{ title: "Notion Help Center — What is a workspace?" }]
+      };
+    }
+    if (q.indexOf("recover") !== -1 || q.indexOf("deleted") !== -1 || q.indexOf("restore") !== -1) {
+      return {
+        status: "answered",
+        answer: "Open **Trash** in the left sidebar, find the deleted page, and click the **restore** arrow next to it. The page returns to where it was, with its content intact.",
+        sources: [{ title: "Notion Help Center — Delete & restore content" }]
+      };
+    }
+    return {
+      status: "answered",
+      answer: "In this demo experience, prepared sample answers are available for the three example questions above — try one of them. The live system answers any question from the Notion Help Center documents, shows its sources, verifies the answer, and refuses what the documents do not cover.",
+      sources: []
+    };
+  }
+
+  function fetchWithTimeout(url, options, ms) {
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, ms);
+    var opts = {};
+    for (var k in options) opts[k] = options[k];
+    opts.signal = controller.signal;
+    return fetch(url, opts).finally(function () { clearTimeout(timer); });
+  }
+
   function statusLabel(status) {
     if (status === "answered") return ["Answered", ""];
     if (status === "refused_by_model" || status === "refused_no_results")
@@ -365,12 +408,16 @@
     results.insertBefore(card, results.firstChild);
     input.value = "";
 
-    fetch(API, {
+    fetchWithTimeout(API, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: question, thread_id: threadId })
+    }, 60000)
+    .then(function (res) { if (!res.ok) throw new Error("api down"); return res.json(); })
+    .catch(function () {
+      document.getElementById("demoBanner").style.display = "block";
+      return demoAnswer(question);
     })
-    .then(function (res) { return res.json(); })
     .then(function (data) {
       var pair = statusLabel(data.status);
       card.innerHTML = '<p class="q"></p><span class="status ' + pair[1] + '">' + pair[0] + '</span><p class="answer"></p>';
@@ -407,10 +454,6 @@
         });
         card.appendChild(ul);
       }
-    })
-    .catch(function () {
-      card.innerHTML = '<p class="q"></p><p class="answer error">Something went wrong while asking. Please try again in a moment.</p>';
-      card.querySelector(".q").textContent = question;
     })
     .finally(function () {
       busy = false;
